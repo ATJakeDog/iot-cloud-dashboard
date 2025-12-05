@@ -1,66 +1,126 @@
-# Лабораторная работа 14 — IoT + облачный сервис (Python, Mosquitto, Render)
+# Лабораторная работа 14 - IoT + облачный сервис (Python, Mosquitto, Render)
 
-Цель: подключить IoT-устройство (симулятор) к MQTT-брокеру Mosquitto, принимать данные в облачном сервисе (FastAPI) и показывать дашборд. Проект использует публичный Mosquitto-брокер (`test.mosquitto.org`) и бесплатный хостинг Render для размещения FastAPI приложения.
+# Цель работы
 
-Состав проекта
-- main.py — FastAPI приложение (подписывается на MQTT, предоставляет REST API и веб-дашборд)
-- mqtt_client.py — MQTT подписчик и in-memory хранилище
-- sensor_simulator.py — симулятор устройства (публикует JSON-телеметрию)
-- requirements.txt — зависимости
-- templates/index.html — веб-дашборд
-- Dockerfile — опционально для деплоя
+Настроить передачу телеметрии от IoT-устройства (в данном случае симулятора датчика), получать данные на стороне FastAPI-сервиса и визуализировать их в виде веб-дашборда
 
-Как запустить локально (быстрый путь)
-1. Клонируйте репозиторий
-2. Создайте виртуальное окружение и установите зависимости:
-   python -m venv venv
-   source venv/bin/activate  # или venv\Scripts\activate на Windows
-   pip install -r requirements.txt
-3. Запустите FastAPI приложение:
-   export MQTT_BROKER=test.mosquitto.org
-   uvicorn main:app --host 0.0.0.0 --port 8000
-4. Откройте в браузере http://localhost:8000 — дашборд будет запрашивать /api/latest
-5. В другом терминале запустите симулятор:
-   python sensor_simulator.py --device-id dev01 --broker test.mosquitto.org --interval 2
+В проекте соединяются несколько технологий:
 
-Если вы хотите поднять собственный Mosquitto (локально, Docker)
-1. Установите Docker
-2. Запустите командой:
-   docker run -d --name mosquitto -p 1883:1883 -p 9001:9001 eclipse-mosquitto
-3. Измените окружение в запуске:
-   export MQTT_BROKER=YOUR_MACHINE_IP_OR_HOSTNAME
-   (Учтите: если вы деплоите на Render, Render не увидит ваш локальный mosquitto за NAT)
+- MQTT протокол (pub/sub)
+- Публичный Mosquitto-брокер
+- FastAPI + Uvicorn + Gunicorn
+- Деплой веб-сервиса в Render
+- Генерация телеметрии устройством-симулятором
 
-Деплой на Render (публичный URL)
-1. Создайте репозиторий на GitHub и пушьте все файлы.
-2. Зарегистрируйтесь на https://render.com и создайте Web Service.
-   - Connect GitHub, выберите репозиторий.
-   - Runtime: Python.
-   - Build Command: pip install -r requirements.txt
-   - Start Command: gunicorn -k uvicorn.workers.UvicornWorker main:app -b 0.0.0.0:$PORT
-3. В переменных окружения Render установите (если нужно):
-   - MQTT_BROKER = test.mosquitto.org
-   - MQTT_PORT = 1883
-4. Разверните — получите публичный URL (например https://your-service.onrender.com).
-Проверка: откройте URL — дашборд и /api/latest должны работать. Симулятор должен публиковать в test.mosquitto.org, а Render приложение считать эти сообщения.
+# Состав проекта
+
+Проект состоит из следующих основных файлов:
+
+- **main.py** - серверное FastAPI-приложение, подписывающееся на MQTT-топик, предоставляющее REST API и HTML-дашборд
+- **mqtt_client.py** - MQTT-клиент и простое in-memory хранилище последних данных
+- **sensor_simulator.py** - симулятор IoT-датчика, публикующий телеметрию в MQTT-брокер
+- **requirements.txt** - список зависимостей
+- **templates/index.html** - веб-страница дашборда
+
+**Теоретическая часть (кратко) MQTT**
+
+**MQTT** - лёгкий брокерно-ориентированный протокол, построенный на модели Publish/Subscribe
+
+**Основные концепции:**
+
+**Pub/Sub:**
+Клиент может либо публиковать (publish) в топик, либо подписываться (subscribe) на него. Передача происходит через брокер
+
+**QoS:**
+Уровни качества доставки сообщений:
+0 - «доставить как получится»
+1 - подтверждённая доставка
+2 - гарантированная одинарная доставка
+
+**Retained messages:**
+Сообщение помечается как сохранённое, и новый подписчик сразу получает последнее опубликованное значение
+
+**TLS:**
+Безопасная передача поверх TLS (в данной работе не используется, но в реальных системах обязательна)
+_____________________________
+Как запустить локально
+1. Клонирование проекта
+git clone <URL_вашего_репозитория>
+cd <папка_проекта>
+
+2. Установка зависимостей
+python -m venv venv
+venv\Scripts\activate
+
+pip install -r requirements.txt
+
+3. Запуск FastAPI-сервиса
+export MQTT_BROKER=test.mosquitto.org
+uvicorn main:app --host 0.0.0.0 --port 8000
+
+Открыть дашборд:
+http://localhost:8000
+
+4. Запуск симулятора
+
+В другом терминале:
+
+python sensor_simulator.py --device-id dev01 --broker test.mosquitto.org --interval 2
+
+Использование собственного локального Mosquitto (опционально)
+
+Если необходимо поднять свой брокер:
+
+docker run -d --name mosquitto \
+  -p 1883:1883 \
+  -p 9001:9001 \
+  eclipse-mosquitto
+
+
+Затем указать:
+
+export MQTT_BROKER=<ваш_IP>
+
+
+Важно: Render не увидит ваш локальный брокер из-за NAT, поэтому для облачного деплоя используется публичный test.mosquitto.org
+
+# Деплой на Render
+
+Создать репозиторий GitHub и загрузить туда проект
+
+На https://render.com
+ создать Web Service → "Connect repo"
+
+**Настройки:**
+
+**Runtime:** Python 
+
+**Build Command:** pip install -r requirements.txt
+
+**Start Command:** gunicorn -k uvicorn.workers.UvicornWorker main:app -b 0.0.0.0:$PORT
+
+
+В переменные окружения добавить:
+
+MQTT_BROKER=test.mosquitto.org
+MQTT_PORT=1883
+
+_________________________________________________
+После деплоя Render выдаст URL вида:
+
+https://your-service.onrender.com
+
+
+По этому адресу будет доступен дашборд и API
 
 Что включить в отчёт
-- Цель работы (указана в начале)
-- Теоретическая часть (MQTT — pub/sub, QoS, retained, TLS)
-- Выбор платформы: Mosquitto (публичный тестовый broker) + Render (хостинг FastAPI)
-- Скриншоты: запуск симулятора (терминал), приходящие сообщения (лог приложения или API), дашборд (веб-страница)
-- Полный код (все файлы проекта)
-- Выводы: краткий анализ работы, возможные улучшения (авторизация TLS, persist storage — Postgres/Redis, поддержка нескольких устройств)
 
-Безопасность и замечания
-- Публичный broker test.mosquitto.org — тестовый, не используйте для чувствительных данных.
-- Для производства: используйте TLS и аутентификацию на брокере (или облачный брокер с ACL).
-- Render сервис подключается к публичному broker'у. Если хотите собственный брокер в облаке — можно запустить mosquitto в облаке (VM / Docker) с публичным IP.
+_____________________
 
-Доп. улучшения (для "отлично")
-- Подключить реальный датчик (ESP32 + DHT22) — код ESP32 приведён в методичке.
-- Хранить данные в базе (Postgres/InfluxDB/Timescale).
-- Добавить аутентификацию на API.
-- Графики по времени (Chart.js + timestamps).
+# Важные замечания по безопасности
 
---- Конец README
+test.mosquitto.org - публичный тестовый брокер, данные доступны всем
+
+Для реальных систем нужно использовать защищённые каналы (TLS) и аутентификацию
+
+Render подключается к брокеру извне, поэтому локальный экземпляр за NAT будет недоступен
