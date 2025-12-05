@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>IoT Telemetry Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    canvas { max-width: 900px; }
+  </style>
+</head>
+<body>
+  <h1>IoT Telemetry Dashboard</h1>
+  <p>Подключено к MQTT broker: test.mosquitto.org (темы: iot/device/+/telemetry)</p>
+
+  <div>
+    <canvas id="tempChart" width="900" height="300"></canvas>
+  </div>
+  <div>
+    <canvas id="humChart" width="900" height="300"></canvas>
+  </div>
+
+  <script>
+    const tempCtx = document.getElementById('tempChart').getContext('2d');
+    const humCtx = document.getElementById('humChart').getContext('2d');
+
+    const tempChart = new Chart(tempCtx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'Temperature (°C)', data: [], borderColor: 'red', fill: false }] },
+      options: { scales: { x: { display: true }, y: { beginAtZero: false }}}
+    });
+
+    const humChart = new Chart(humCtx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'Humidity (%)', data: [], borderColor: 'blue', fill: false }] },
+      options: { scales: { x: { display: true }, y: { beginAtZero: true }}}
+    });
+
+    async function fetchLatest() {
+      try {
+        const res = await fetch('/api/latest?limit=200');
+        const data = await res.json();
+        const msgs = data.messages || [];
+        // Build series grouped by timestamp order
+        const labels = [];
+        const temps = [];
+        const hums = [];
+        msgs.forEach(m => {
+          const p = m.payload || {};
+          const ts = m.timestamp_iso || new Date(m.timestamp*1000).toISOString();
+          labels.push(ts);
+          temps.push(p.temperature ?? null);
+          hums.push(p.humidity ?? null);
+        });
+        // Keep last 100
+        const sliceFrom = Math.max(0, labels.length - 100);
+        tempChart.data.labels = labels.slice(sliceFrom);
+        tempChart.data.datasets[0].data = temps.slice(sliceFrom);
+        humChart.data.labels = labels.slice(sliceFrom);
+        humChart.data.datasets[0].data = hums.slice(sliceFrom);
+        tempChart.update();
+        humChart.update();
+      } catch (e) {
+        console.error("Failed to fetch latest", e);
+      }
+    }
+
+    // poll every 2s
+    fetchLatest();
+    setInterval(fetchLatest, 2000);
+  </script>
+</body>
+</html>
